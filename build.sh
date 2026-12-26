@@ -6,7 +6,7 @@ test -f "$sdk" || { echo "Set ANDROID_JAR to an Android 35 platform jar"; exit 1
 mkdir -p build
 out=$(mktemp -d build/run.XXXXXXXX)
 mkdir "$out/classes"
-aapt package -f -M AndroidManifest.xml -S res -A web -I "${RESOURCE_JAR:-/usr/lib/android-sdk/platforms/android-23/android.jar}" -J "$out" -F "$out/app.apk"
+aapt package -f -M AndroidManifest.xml -S res -A web -I "${RESOURCE_JAR:-$sdk}" -J "$out" -F "$out/app.apk"
 javac -source 8 -target 8 -bootclasspath "$sdk" -d "$out/classes" src/*.java "$out/R.java"
 dalvik-exchange --dex --output="$out/classes.dex" "$out/classes"
 (cd "$out" && aapt add app.apk classes.dex)

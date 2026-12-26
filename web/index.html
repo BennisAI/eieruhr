@@ -55,7 +55,7 @@ function key(){return sizes[s.size]+['Soft','Jammy','Hard'][s.yolk]}
 function fmt(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
 function remaining(boil){
  // Starting estimates for fridge-cold eggs. Slower heating cooks more before the boil.
- const base=[225,345,600][s.yolk]+[-30,0,30,60][s.size]-Math.round(boil*.25)
+ const base=[225,345,600][s.yolk]+[-30,0,30,60][s.size]-Math.round(boil*.48)
  return Math.max(30,Math.max(30,base)+(s.tunes[key()]||0))
 }
 function choices(field,items){
@@ -73,14 +73,16 @@ function home(){
  <p class="note">Eier ins kalte Wasser. Herd an.</p>
  ${s.boil?`<p>Bis zum Kochen · ${fmt(s.boil)}</p>`:''}
  ${btn('start','Start'+(s.boil?' · '+fmt(s.boil+remaining(s.boil)):''))}
- ${s.boil?btn('measure','Aufheizzeit neu messen','link'):''}`
+ ${s.boil?btn('reset','Aufheizzeit zurücksetzen','link'):''}`
 }
 const now=()=>Date.now()
 function render(focus=true,confirming=false){
  const p=s.phase, heating=p==='heat', cooking=p==='cook'
  let body=''
  if(host)host.awake(heating||cooking)
- if(heating||cooking){
+ if(p==='home'&&confirming){
+   body='<h1>Aufheizzeit zurücksetzen?</h1>'+btn('back','Abbrechen')+btn('clear','Zurücksetzen','wide')
+ }else if(heating||cooking){
    body=`<h1>${confirming?'Timer abbrechen?':heating?'Aufheizen':sizes[s.size]+' · '+yolks[s.yolk]}</h1>
    <div id="clock" role="timer"></div>
    <p id="warning" role="status"></p>
@@ -92,7 +94,7 @@ function render(focus=true,confirming=false){
    body=`<h1>Wie war das Ei?</h1>
    ${adjustment(1)}${btn('ok','Genau richtig')}${adjustment(-1)}${btn('skip','Überspringen','link')}`
  }
- area.innerHTML=p==='home'?home():'<div class="center">'+egg(s.yolk)+body+'</div>'
+ area.innerHTML=p==='home'&&!confirming?home():'<div class="center">'+egg(s.yolk)+body+'</div>'
  if(focus){
   const title=area.querySelector('h1')
   title.tabIndex=-1
@@ -102,12 +104,15 @@ function render(focus=true,confirming=false){
  tick()
 }
 function tick(){
+ if(host&&(s.phase==='cook'||s.phase==='done')&&host.stopped(s.end)){
+  s.phase='rate';save();render();return
+ }
  if(s.phase==='heat'||s.phase==='cook'){
   const heat=s.phase==='heat'
   const seconds=heat?Math.max(0,Math.floor((now()-s.start)/1000)):Math.ceil((s.end-now())/1000)
   if(!heat&&seconds<=0){s.phase='done';if(host)host.beep();save();render();return}
   document.querySelector('#clock').textContent=fmt(seconds)
-  const warning=heat&&s.issue&&seconds<15?'Noch zu früh.':heat&&seconds>1800?'Messung abgelaufen. Bitte neu starten.':heat?'':host&&!host.canAlert()?'Alarm nur bei offener App.':''
+  const warning=heat&&s.issue&&seconds<15?'Noch zu früh.':heat&&seconds>1800?'Messung abgelaufen. Bitte neu starten.':heat?'':host&&host.muted()?'Alarm stumm.':host&&!host.canAlert()?'Alarm nur bei offener App.':host&&!host.controlsVisible()?'Alarm in der App ausschalten.':''
   const node=document.querySelector('#warning')
   if(node.textContent!==warning)node.textContent=warning
  }
@@ -127,9 +132,12 @@ area.onclick=e=>{
   s[action]=Number(b.dataset.index);save();render(false)
   area.querySelector('[data-action="'+action+'"][aria-pressed=true]').focus({preventScroll:true})
   return
- case 'start':case 'measure':
+ case 'reset':render(true,true);return
+ case 'back':render();return
+ case 'clear':s.boil=0;break
+ case 'start':
   s.issue='';s.start=now()
-  if(action==='measure'||!s.boil)s.phase='heat'
+  if(!s.boil)s.phase='heat'
   else cook(s.start+s.boil*1000)
   break
  case 'boil':

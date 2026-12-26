@@ -5,14 +5,12 @@ import android.os.*;
 import android.webkit.*;
 import android.view.*;
 import android.graphics.Insets;
-import android.media.ToneGenerator;
 import android.media.AudioManager;
 
 public class Timer extends Activity {
     private WebView web;
     private AlarmManager alarms;
     private NotificationManager notices;
-    private ToneGenerator tone;
     private volatile boolean scheduled;
     private static final String PAGE = "file:///android_asset/index.html";
 
@@ -21,6 +19,7 @@ public class Timer extends Activity {
         alarms = getSystemService(AlarmManager.class);
         notices = getSystemService(NotificationManager.class);
         Bell.setup(this);
+        setVolumeControlStream(AudioManager.STREAM_ALARM);
         web = new WebView(this);
         android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
         frame.addView(web);
@@ -48,10 +47,18 @@ public class Timer extends Activity {
         web.addJavascriptInterface(this,"Android");
         web.loadUrl(PAGE);
     }
+    @JavascriptInterface public boolean muted() {
+        return getSystemService(AudioManager.class).getStreamVolume(AudioManager.STREAM_ALARM) == 0;
+    }
     @JavascriptInterface public boolean canAlert() {
-        return scheduled && (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms())
-            && notices.areNotificationsEnabled() &&
-            notices.getNotificationChannel(Bell.CHANNEL).getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
+        return scheduled && (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms());
+    }
+    @JavascriptInterface public boolean controlsVisible() {
+        return notices.areNotificationsEnabled() &&
+            notices.getNotificationChannel(Bell.CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+    @JavascriptInterface public boolean stopped(long end) {
+        return getSharedPreferences("alarm", 0).getLong("stopped", 0) == end;
     }
     @JavascriptInterface public void schedule(long end, boolean restoring) {
         scheduled = false;
@@ -69,23 +76,18 @@ public class Timer extends Activity {
         runOnUiThread(new Runnable() { public void run() { web.setKeepScreenOn(keep); } });
     }
     @JavascriptInterface public void beep() {
-        if (!canAlert()) runOnUiThread(new Runnable() {
-            public void run() {
-                if (isDestroyed()) return;
-                if (tone == null) tone = new ToneGenerator(AudioManager.STREAM_ALARM,90);
-                tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD,3000);
-            }
-        });
+        Bell.ring(this);
     }
     @JavascriptInterface public void cancel() {
-        getSharedPreferences("alarm",0).edit().clear().commit();
-        alarms.cancel(Bell.intent(this));
-        notices.cancel(1);
-        runOnUiThread(new Runnable() { public void run() { if (tone != null) tone.stopTone(); } });
+        Bell.stop(this, Bell.end(this));
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        // Retry an expired, unacknowledged alarm if a background start was denied.
+        Bell.ring(this);
     }
     @Override protected void onDestroy() {
         web.destroy();
-        if (tone != null) tone.release();
         super.onDestroy();
     }
 }

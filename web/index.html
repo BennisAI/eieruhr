@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Eieruhr</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fffaef;color:#203e34;font:19px/1.4 sans-serif}
+main{max-width:480px;margin:auto;padding:24px 18px 32px}
+header{display:flex;align-items:center;gap:12px;font:bold 34px Georgia,serif;letter-spacing:-1px}
+header svg{width:46px;transform:rotate(12deg)}
+h1,h2{font-size:22px;margin:26px 0 10px;line-height:1.2}
+h1:focus{outline:none}
+p{margin:14px 0 18px}
+button{color:inherit;background:#fffef9;border:2px solid #afaF9e;font:600 1em/1.25 sans-serif;border-radius:18px;min-height:60px;padding:12px 4px;overflow-wrap:anywhere;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:4px solid #2362af;outline-offset:2px}
+button:active{transform:scale(.97)}
+.options{display:flex;gap:9px;flex-wrap:wrap}
+.options button{flex:1 1 3em;position:relative}
+.yolks button{flex-basis:3.85em}
+.yolks button:nth-child(2){flex-basis:7em}
+@media(max-width:370px){.yolks button,.yolks button:nth-child(2){flex-basis:100%;display:flex;align-items:center;gap:14px;padding:6px 16px}.yolks button svg{width:46px;margin:0}}
+button svg{display:block;width:68px;max-width:90%;margin:0 auto 6px}
+[aria-pressed=true]{background:#ffdf89;border-color:#264c3c;box-shadow:inset 0 0 0 1px #264c3c}
+[aria-pressed=true]::after{content:"";position:absolute;right:6px;top:5px;width:7px;height:12px;border:solid #203e34;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.primary,.wide,.link{width:100%;margin-top:10px}
+.primary{color:white;background:#164f40;border:0;font-size:1.15em;min-height:68px}
+.link{background:transparent;text-decoration:underline;border:none}
+.note{border-top:1px solid #c9c8b7;margin-top:24px;padding-top:18px}
+.center{text-align:center}
+.center h1{overflow-wrap:anywhere;font:bold 32px Georgia,serif}
+.center svg{width:104px;margin-top:30px}
+#clock{display:block;font:bold min(21vw,94px)/1.25 sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.04em}
+#warning{color:#874020;font-weight:bold}
+</style>
+<main>
+<header><svg viewBox="0 0 60 68" aria-hidden="true"><path d="M30 3C16 3 4 28 4 42a26 23 0 0 0 52 0C56 28 44 3 30 3Z" fill="white" stroke="#203e34" stroke-width="4"/><circle cx="30" cy="40" r="15" fill="#ffb628"/></svg>Eieruhr</header>
+<section></section>
+</main>
+<script>
+const host=window.Android, area=document.querySelector('section')
+const sizes=['S','M','L','XL'], yolks=['Weich','Wachsweich','Hart']
+function egg(i){
+ return `<svg aria-hidden="true" viewBox="0 0 80 90">
+ <ellipse cx="40" cy="84" rx="28" ry="4" fill="#553814" opacity=".14"/>
+ <path d="M40 4C22 4 6 36 6 53a34 31 0 0 0 68 0C74 36 58 4 40 4Z" fill="#fff" stroke="#986633" stroke-width="2.5"/>
+ <circle cx="40" cy="52" r="21" fill="${['#ffac20','#ffb627','#ffd467'][i]}"/>
+ ${i===2?'<path d="M29 50l4-5m13 13 3-4m-14 9 2-2" stroke="#edb140" stroke-width="4" stroke-linecap="round"/>':`<circle cx="40" cy="52" r="${i?12:18}" fill="#f57b16"/><path d="M31 48q2-5 7-6" fill="none" stroke="#ffe199" stroke-width="4" stroke-linecap="round"/>`}
+ </svg>`
+}
+const load=()=>JSON.parse(localStorage.egg||'null')||{size:1,yolk:1,boil:0,tunes:{},phase:'home'}
+let s=load()
+function save(){localStorage.egg=JSON.stringify(s)}
+// Keep feedback from the English version.
+function key(){return sizes[s.size]+['Soft','Jammy','Hard'][s.yolk]}
+function fmt(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
+function remaining(boil){
+ // Starting estimates for fridge-cold eggs. Slower heating cooks more before the boil.
+ const base=[225,345,600][s.yolk]+[-30,0,30,60][s.size]-Math.round(boil*.25)
+ return Math.max(30,Math.max(30,base)+(s.tunes[key()]||0))
+}
+function choices(field,items){
+ return items.map((label,i)=>`<button data-action="${field}" data-index="${i}" aria-pressed="${s[field]===i}" ${field==='size'?'aria-label="'+['Klein','Mittel','Groß','Sehr groß'][i]+'"':''}>${field==='yolk'?egg(i):''}${label}</button>`).join('')
+}
+function btn(action,label,cls='primary'){return `<button class="${cls}" data-action="${action}">${label}</button>`}
+function adjustment(direction){
+ const delta=s.tunes[key()]||0
+ if(direction>0)return delta<120?btn('soft','Zu weich · +15 Sek.','wide'):'<p>Höchstzeit erreicht</p>'
+ return delta>-120&&remaining(s.boil)>=45?btn('firm','Zu hart · −15 Sek.','wide'):'<p>Mindestzeit erreicht</p>'
+}
+function home(){
+ return `<h1 id="size">Eigröße</h1><div class="options" role="group" aria-labelledby="size">${choices('size',sizes)}</div>
+ <h2 id="yolk">Härtegrad</h2><div class="options yolks" role="group" aria-labelledby="yolk">${choices('yolk',yolks)}</div>
+ <p class="note">Eier ins kalte Wasser. Herd an.</p>
+ ${s.boil?`<p>Bis zum Kochen · ${fmt(s.boil)}</p>`:''}
+ ${btn('start','Start'+(s.boil?' · '+fmt(s.boil+remaining(s.boil)):''))}
+ ${s.boil?btn('measure','Aufheizzeit neu messen','link'):''}`
+}
+const now=()=>Date.now()
+function render(focus=true,confirming=false){
+ const p=s.phase, heating=p==='heat', cooking=p==='cook'
+ let body=''
+ if(host)host.awake(heating||cooking)
+ if(heating||cooking){
+   body=`<h1>${confirming?'Timer abbrechen?':heating?'Aufheizen':sizes[s.size]+' · '+yolks[s.yolk]}</h1>
+   <div id="clock" role="timer"></div>
+   <p id="warning" role="status"></p>
+   ${confirming?btn('keep','Weiterkochen')+btn('cancel','Ja, abbrechen','wide'):
+     (heating?btn('boil','Wasser kocht'):'')+btn('stop','Abbrechen','link')}`
+ }else if(p==='done'){
+   body='<h1>Fertig!</h1><p>Herd aus. Eier abschrecken.</p>'+btn('quiet','Alarm aus')
+ }else if(p==='rate'){
+   body=`<h1>Wie war das Ei?</h1>
+   ${adjustment(1)}${btn('ok','Genau richtig')}${adjustment(-1)}${btn('skip','Überspringen','link')}`
+ }
+ area.innerHTML=p==='home'?home():'<div class="center">'+egg(s.yolk)+body+'</div>'
+ if(focus){
+  const title=area.querySelector('h1')
+  title.tabIndex=-1
+  title.focus()
+  window.scrollTo(0,0)
+ }
+ tick()
+}
+function tick(){
+ if(s.phase==='heat'||s.phase==='cook'){
+  const heat=s.phase==='heat'
+  const seconds=heat?Math.max(0,Math.floor((now()-s.start)/1000)):Math.ceil((s.end-now())/1000)
+  if(!heat&&seconds<=0){s.phase='done';if(host)host.beep();save();render();return}
+  document.querySelector('#clock').textContent=fmt(seconds)
+  const warning=heat&&s.issue&&seconds<15?'Noch zu früh.':heat&&seconds>1800?'Messung abgelaufen. Bitte neu starten.':heat?'':host&&!host.canAlert()?'Alarm nur bei offener App.':''
+  const node=document.querySelector('#warning')
+  if(node.textContent!==warning)node.textContent=warning
+ }
+}
+function cook(start){
+ s.phase='cook'
+ s.end=start+remaining(s.boil)*1000
+ save()
+ if(host)host.schedule(s.end,false)
+}
+area.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const action=b.dataset.action
+ switch(action){
+ case 'size':case 'yolk':
+  s[action]=Number(b.dataset.index);save();render(false)
+  area.querySelector('[data-action="'+action+'"][aria-pressed=true]').focus({preventScroll:true})
+  return
+ case 'start':case 'measure':
+  s.issue='';s.start=now()
+  if(action==='measure'||!s.boil)s.phase='heat'
+  else cook(s.start+s.boil*1000)
+  break
+ case 'boil':
+  const elapsed=Math.round((now()-s.start)/1000)
+  if(elapsed<15||elapsed>1800){
+   s.issue=true;tick()
+   return
+  }
+  s.boil=elapsed;cook(now());break
+ case 'stop':render(true,true);return
+ case 'keep':render();return
+ case 'cancel':
+  if(s.phase==='cook'&&now()>=s.end){tick();return}
+  if(host)host.cancel()
+  s.phase='home';break
+ case 'quiet':
+  if(host)host.cancel()
+  s.phase='rate';break
+ case 'soft':case 'firm':case 'ok':case 'skip':
+  if(action==='soft'||action==='firm'){
+   const old=s.tunes[key()]||0
+   s.tunes[key()]=Math.max(-120,Math.min(120,old+(action==='soft'?15:-15)))
+  }
+  s.phase='home';break
+ }
+ save();render()
+}
+// Reinstall a future alarm after process death or a change to exact alarm access.
+if(host&&s.phase==='cook'&&s.end>now())host.schedule(s.end,true)
+render(false)
+setInterval(tick,500)
+document.addEventListener('visibilitychange',tick)
+</script></html>

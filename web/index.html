@@ -53,10 +53,16 @@ function save(){localStorage.egg=JSON.stringify(s)}
 // Keep feedback from the English version.
 function key(){return sizes[s.size]+['Soft','Jammy','Hard'][s.yolk]}
 function fmt(sec){return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')}
-function remaining(boil){
- // Starting estimates for fridge-cold eggs. Slower heating cooks more before the boil.
- const base=[225,345,600][s.yolk]+[-30,0,30,60][s.size]-Math.round(boil*.48)
- return Math.max(30,Math.max(30,base)+(s.tunes[key()]||0))
+// Fridge-cold eggs started in cold water. Seconds from a rolling boil.
+// Rows S, M, L, XL. Columns Weich, Wachsweich, Hart. Sources in README.
+const cookSeconds=[
+ [180,270,450],
+ [210,300,480],
+ [240,330,510],
+ [270,360,540]
+]
+function remaining(){
+ return cookSeconds[s.size][s.yolk]+(s.tunes[key()]||0)
 }
 function choices(field,items){
  return items.map((label,i)=>`<button data-action="${field}" data-index="${i}" aria-pressed="${s[field]===i}" ${field==='size'?'aria-label="'+['Klein','Mittel','Groß','Sehr groß'][i]+'"':''}>${field==='yolk'?egg(i):''}${label}</button>`).join('')
@@ -65,14 +71,14 @@ function btn(action,label,cls='primary'){return `<button class="${cls}" data-act
 function adjustment(direction){
  const delta=s.tunes[key()]||0
  if(direction>0)return delta<120?btn('soft','Zu weich · +15 Sek.','wide'):'<p>Höchstzeit erreicht</p>'
- return delta>-120&&remaining(s.boil)>=45?btn('firm','Zu hart · −15 Sek.','wide'):'<p>Mindestzeit erreicht</p>'
+ return delta>-120?btn('firm','Zu hart · −15 Sek.','wide'):'<p>Mindestzeit erreicht</p>'
 }
 function home(){
  return `<h1 id="size">Eigröße</h1><div class="options" role="group" aria-labelledby="size">${choices('size',sizes)}</div>
  <h2 id="yolk">Härtegrad</h2><div class="options yolks" role="group" aria-labelledby="yolk">${choices('yolk',yolks)}</div>
- <p class="note">Eier ins kalte Wasser. Herd an.</p>
+ <p class="note">Eier aus dem Kühlschrank ins kalte Wasser. Herd an.</p>
  ${s.boil?`<p>Bis zum Kochen · ${fmt(s.boil)}</p>`:''}
- ${btn('start','Start'+(s.boil?' · '+fmt(s.boil+remaining(s.boil)):''))}
+ ${btn('start','Start'+(s.boil?' · '+fmt(s.boil+remaining()):''))}
  ${s.boil?btn('reset','Aufheizzeit zurücksetzen','link'):''}`
 }
 const now=()=>Date.now()
@@ -112,14 +118,18 @@ function tick(){
   const seconds=heat?Math.max(0,Math.floor((now()-s.start)/1000)):Math.ceil((s.end-now())/1000)
   if(!heat&&seconds<=0){s.phase='done';if(host)host.beep();save();render();return}
   document.querySelector('#clock').textContent=fmt(seconds)
-  const warning=heat&&s.issue&&seconds<15?'Noch zu früh.':heat&&seconds>1800?'Messung abgelaufen. Bitte neu starten.':heat?'':host&&host.muted()?'Alarm stumm.':host&&!host.canAlert()?'Alarm nur bei offener App.':host&&!host.controlsVisible()?'Alarm in der App ausschalten.':''
+  const heatHint=!area.querySelector('[data-action=boil]')?''
+   :s.issue&&seconds<15?'Noch zu früh.'
+   :seconds>1800?'Messung abgelaufen. Bitte neu starten.'
+   :'Tippen, sobald das Wasser sprudelnd kocht.'
+  const warning=heat?heatHint:host&&host.muted()?'Alarm stumm.':host&&!host.canAlert()?'Alarm nur bei offener App.':host&&!host.controlsVisible()?'Alarm in der App ausschalten.':''
   const node=document.querySelector('#warning')
   if(node.textContent!==warning)node.textContent=warning
  }
 }
 function cook(start){
  s.phase='cook'
- s.end=start+remaining(s.boil)*1000
+ s.end=start+remaining()*1000
  save()
  if(host)host.schedule(s.end,false)
 }
